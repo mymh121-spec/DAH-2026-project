@@ -1,8 +1,69 @@
-# Rust JSON LLM Decision Module
+# DAH 2026 · Linux 기반 무인체계 통신 및 상태 관리 SIL
+
+한 Linux 호스트에서 가상 플랫폼 5개의 연결과 판단 유효기간을 감시합니다. C++17 데몬이 UDP·TCP 입력과 타이머를 처리하고 Rust가 판단 JSON을 검사합니다. Python으로 장애를 주입하고 기록한 사건을 같은 순서로 재생할 수 있습니다.
+
+모든 출력은 시뮬레이션 전용입니다. 소켓은 127.0.0.1에만 열리며 하드웨어 출력은 항상 비활성입니다. 실제 운용 안전성, 안전 인증, 최악 실행 시간은 검증 범위에 포함되지 않습니다.
+
+## 가장 빠른 데모
+
+Docker Compose로 데몬과 독립 송신기 5개를 실행합니다. 모델과 물리 장비는 필요하지 않습니다. 각 송신기가 정상 상태를 확인하고 3초 동안 가상 관측을 보내면 종료합니다.
+
+~~~sh
+docker compose up --build --exit-code-from peers
+docker compose down
+~~~
+
+## 직접 실행하고 통신 단절 관찰하기
+
+Ubuntu 24.04, 최신 stable Rust와 Cargo, Python 3.10 이상을 기준으로 합니다. 저장소 루트에서 실행합니다.
+
+~~~sh
+sudo apt-get install -y build-essential cmake libgtest-dev
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j 2
+ctest --test-dir build --output-on-failure
+mkdir -p runtime
+build/dahd 9200 runtime/demo.trace
+~~~
+
+두 번째 터미널에서 아래 명령을 실행하고 [상태 모니터](http://127.0.0.1:9201)를 엽니다.
+
+~~~sh
+python3 -m sil.monitor
+~~~
+
+세 번째 터미널에서 정상 통신과 단절을 재현합니다. TCP로 시험하려면 새 데몬에서 첫 명령에 `--tcp`를 붙입니다.
+
+~~~sh
+python3 -m sil.scenario --seconds 10
+sleep 1
+python3 -m sil.scenario --slot 0 --recover-fixture
+~~~
+
+송신 중에는 다섯 슬롯이 `NORMAL`입니다. 송신 종료 후 마지막 Heartbeat의 유효기간 500ms가 지나면 각 슬롯이 `SAFE_FALLBACK`으로 바뀝니다. 마지막 명령은 0번 슬롯에 새 합성 입력을 보내고 한 번 명시적으로 검토합니다. 주기 송신이 없으면 다시 만료됩니다. 첫 터미널에서 Ctrl+C로 정상 종료한 뒤 아래 명령으로 기록과 시험 결과를 확인합니다.
+
+~~~sh
+build/dahd --replay runtime/demo.trace
+python3 -m sil.faults
+python3 -m sil.benchmark
+python3 -m sil.benchmark --soak --seconds 120
+~~~
+
+같은 경로로 데몬을 다시 시작하면 기존 기록이 교체됩니다. 기록을 보존하려면 실행마다 새 파일명을 사용하세요. 결과 파일은 `runtime/faults.html`, `runtime/benchmark.json`, `runtime/soak.json`입니다.
+
+## 문서와 시험
+
+- [단계별 개선 계획](docs/implementation_plan.md) · [구성 및 실행 환경](docs/architecture.md)
+- [통신 규격](docs/communication_protocol.md) · [상태 전이표](docs/state_transition_table.md)
+- [안전 요구사항](docs/safety_requirements.md) · [고장 분석](docs/fmea.md) · [시험 추적표](docs/traceability_matrix.md)
+- [장애 주입과 검증 재현](docs/fault_injection_plan.md) · [실측 결과와 측정 방법](docs/benchmark_report.md)
+- [SIL CI](.github/workflows/sil.yml) · [기존 CLI 회귀 CI](.github/workflows/test.yml)
+
+## 기존 Python·Rust 단발 실행기
 
 Python에서 생성하거나 예제로 제공한 판단 JSON을 검증하고 Rust가 플랫폼별 **가상 행동 명령**으로 변환하는 시뮬레이션 모듈입니다. 하드웨어 연결, 물리 엔진, 실시간 제어 루프는 구현하지 않습니다.
 
-## 빠른 실행 — 모델 없이 전체 흐름 확인
+### 모델 없이 파일 흐름 확인
 
 Python 3.10 이상과 최신 stable Rust/Cargo가 필요합니다.
 
@@ -15,7 +76,7 @@ fixture 모드는 examples/observation.json과 examples/decision.json을 읽고 
 
 실행기는 어느 작업 디렉터리에서 호출해도 기본 예제와 Cargo 프로젝트를 자신의 위치에서 찾습니다. 사용자가 넘기는 상대 경로는 명령을 실행한 디렉터리 기준입니다.
 
-## 실제 파일 구성
+### 파일 실행기 구성
 
 | 경로 | 역할 |
 | --- | --- |
@@ -29,7 +90,7 @@ fixture 모드는 examples/observation.json과 examples/decision.json을 읽고 
 | tests/test_regressions.py | 언어 간 계약과 전체 파이프라인 회귀 시험 |
 | runtime/ | 실행 결과와 캐시. Git 추적 제외 |
 
-이전 README에 기재된 attack/, llm/, rust/, GUI 실행기는 이 저장소에 없습니다. 복원한 실행기는 현재 코드 구조와 공개 예제로 동작하며, 누락된 과거 공격 데이터베이스나 GUI를 복원했다고 가정하지 않습니다.
+파일 실행기와 데몬은 판단 스키마를 공유합니다. 아래 행동 표와 실행 결과 경로는 파일 실행기에 적용됩니다. 데몬은 [별도 제한 정책](src/sil.rs)으로 정상 여부만 반환합니다.
 
 ## 입력과 스키마
 

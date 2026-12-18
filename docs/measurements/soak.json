@@ -1,0 +1,32 @@
+{
+  "kernel": "7.0.0-1020-azure",
+  "arch": "x86_64",
+  "python": "3.12.3",
+  "commit": "b40b58f1b4405aad930cebec6f4d326fc86a9b5b",
+  "measurements": [
+    {
+      "transport": "udp",
+      "gap_us": 10000,
+      "trace": false,
+      "elapsed_s": 120.005824,
+      "rps": 98.18,
+      "cpu_one_core_pct": 0.5,
+      "peak_rss_kib": 5952,
+      "rss_delta_kib": 0,
+      "queue_peak": 0,
+      "timer_overruns": 0,
+      "max_wakeup_jitter_us": 662,
+      "fallback_late_us": 7284,
+      "count": 11782,
+      "mean_us": 107.07,
+      "p50_us": 105,
+      "p99_us": 172,
+      "p999_us": 426,
+      "max_us": 774,
+      "budget_us": 5000,
+      "misses": 0,
+      "miss_rate": 0,
+      "percentile_samples": 11782
+    }
+  ]
+}

@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update -qq && sudo apt-get install -y libgtest-dev cppcheck clang-tidy
+      - run: sudo apt-get update -qq && sudo apt-get install -y libgtest-dev cppcheck clang-tidy valgrind
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j 2
       - run: ctest --test-dir build --output-on-failure
       - run: python3 -m sil.faults
@@ -26,6 +26,7 @@ jobs:
           sed "s|/usr/local/bin/dahd|$PWD/build/dahd|" deploy/dahd.service > runtime/dahd.service
           systemd-analyze verify runtime/dahd.service
       - run: python3 -m sil.dashboard_check
+      - run: bash sil/profile.sh memory
       - run: python3 -m sil.benchmark
       - run: python3 -m sil.benchmark --soak --seconds 15
       - uses: actions/upload-artifact@v4
@@ -35,6 +36,7 @@ jobs:
           path: |
             runtime/faults.html
             runtime/dashboard.png
+            runtime/memcheck.log
             runtime/benchmark.json
             runtime/soak.json
       - run: cppcheck --std=c++17 --enable=warning,performance,portability --error-exitcode=1 --suppress=missingIncludeSystem daemon/main.cpp daemon/trace.cpp daemon/wire.cpp
