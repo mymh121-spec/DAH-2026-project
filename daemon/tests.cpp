@@ -94,7 +94,9 @@ TEST(Safety, EnumeratedEventSequences) {
                 ASSERT_GT(m.decision, now);
                 ASSERT_GT(m.heartbeat, now);
                 ASSERT_GT(m.reviewed, m.barrier);
-                if (before != State::Normal) ASSERT_EQ(e.kind, Kind::Review);
+                if (before != State::Normal) {
+                    ASSERT_EQ(e.kind, Kind::Review);
+                }
             }
             ++now;
         }

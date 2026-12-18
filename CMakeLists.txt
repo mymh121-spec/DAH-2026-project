@@ -18,7 +18,7 @@ if(RUST_TARGET)
   set(archive "${CMAKE_BINARY_DIR}/cargo/${RUST_TARGET}/release/librust_decision_module.a")
 endif()
 add_custom_command(OUTPUT ${archive}
-  COMMAND cargo build --lib --release --locked --target-dir ${CMAKE_BINARY_DIR}/cargo ${target_args}
+  COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS cargo build --lib --release --locked --target-dir ${CMAKE_BINARY_DIR}/cargo ${target_args}
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
   DEPENDS src/lib.rs src/sil.rs Cargo.toml Cargo.lock schemas/decision.schema.json
   VERBATIM)
