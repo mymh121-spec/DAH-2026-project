@@ -54,7 +54,8 @@ struct Machine {
         if (e.kind == Kind::Status) return "STATUS";
         if (e.kind == Kind::Invalid) return fail(now, e.error);
         if (e.seq <= seq) return "DUPLICATE_OR_REORDERED";
-        if (e.sent > now || e.sent <= barrier || now - e.sent >= e.ttl)
+        if (e.sent <= barrier && barrier) return "PRE_FAULT";
+        if (e.sent > now || now - e.sent >= e.ttl)
             return fail(now, "STALE_OR_FUTURE");
         seq = e.seq;
         if (e.kind == Kind::Heartbeat) {

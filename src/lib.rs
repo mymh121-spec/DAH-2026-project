@@ -100,8 +100,14 @@ pub struct ControlDecision {
 /// Enum values come from the same checked-in schema used by Python.
 /// Serde enforces required fields, exact types and unknown-field rejection.
 pub fn validate_situation(s: &SituationInput) -> Result<(), String> {
-    let schema: Value = serde_json::from_str(include_str!("../schemas/decision.schema.json"))
-        .map_err(|e| e.to_string())?;
+    static SCHEMA: std::sync::OnceLock<Result<Value, String>> = std::sync::OnceLock::new();
+    let schema = SCHEMA
+        .get_or_init(|| {
+            serde_json::from_str(include_str!("../schemas/decision.schema.json"))
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(Clone::clone)?;
     if s.schema_version != 1 {
         return Err("Unsupported schema_version".into());
     }
@@ -166,6 +172,11 @@ pub fn decide_action(
     s: &SituationInput,
 ) -> Result<ControlDecision, String> {
     validate_situation(s)?;
+    let action = resolve_validated(platform, s);
+    Ok(virtual_decision(action, s))
+}
+
+fn resolve_validated(platform: PlatformMode, s: &SituationInput) -> FinalAction {
     let high = matches!(s.threat.severity.as_str(), "HIGH" | "CRITICAL");
     let untrusted = s.response.situation_code == "SAFE_FALLBACK" || s.threat.confidence < 0.5;
     let mut action = if untrusted || s.response.action_code == "HOLD" {
@@ -193,6 +204,10 @@ pub fn decide_action(
     {
         action = FinalAction::HoldForReview;
     }
+    action
+}
+
+fn virtual_decision(action: FinalAction, s: &SituationInput) -> ControlDecision {
     // All command groups derive from this one resolved action.
     // No independently guessed motor PWM, speed, altitude or physical control loop.
     let parameters = json!({
@@ -201,7 +216,7 @@ pub fn decide_action(
         "hardware_io_enabled": false,
         "virtual_control_enabled": action != FinalAction::HoldForReview,
     });
-    Ok(ControlDecision {
+    ControlDecision {
         final_action: action,
         priority: s.response.priority.clone(),
         mission_policy: if action == FinalAction::HoldForReview {
@@ -220,7 +235,7 @@ pub fn decide_action(
         communication_commands: vec![],
         sensor_commands: vec![],
         recovery_commands: vec![],
-    })
+    }
 }
 
 #[cfg(test)]

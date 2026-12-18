@@ -31,6 +31,7 @@ TEST(Safety, DeadlineWinsTies) {
     m.step(101, hb(4, 101));
     EXPECT_EQ(m.state, State::Fallback);
     EXPECT_EQ(m.heartbeat, 0U);
+    EXPECT_STREQ(m.reason, "HEARTBEAT_TIMEOUT");
     EXPECT_EQ(m.late_us, 0U);
     EXPECT_EQ(m.expiries, 1U);
 }
@@ -57,7 +58,7 @@ TEST(Safety, HoldAndStale) {
     auto m = active();
     EXPECT_STREQ(m.step(4, decision(4, 4, false)), "POLICY_HOLD");
     EXPECT_EQ(m.state, State::Fallback);
-    EXPECT_STREQ(m.step(5, decision(5, 2)), "STALE_OR_FUTURE");
+    EXPECT_STREQ(m.step(5, decision(5, 2)), "PRE_FAULT");
     EXPECT_STREQ(m.step(6, hb(6, 10)), "STALE_OR_FUTURE");
 }
 TEST(Safety, DuplicatesDoNotRefresh) {
@@ -66,6 +67,38 @@ TEST(Safety, DuplicatesDoNotRefresh) {
     EXPECT_EQ(m.deadline(), 101U);
     m.step(101, {Kind::Tick, 0});
     EXPECT_EQ(m.state, State::Fallback);
+}
+TEST(Safety, PreFaultPacketCannotEraseNewEvidence) {
+    auto m = active();
+    m.step(5, {Kind::Invalid, 0});
+    m.step(6, hb(4, 6));
+    EXPECT_STREQ(m.step(7, decision(5, 4)), "PRE_FAULT");
+    EXPECT_EQ(m.heartbeat, 106U);
+    EXPECT_STREQ(m.reason, "INVALID_FRAME");
+    EXPECT_EQ(m.state, State::Fallback);
+}
+TEST(Safety, EnumeratedEventSequences) {
+    // All sequences of length six over this seven-event abstraction.
+    for (unsigned code = 0; code < 117649; ++code) {
+        Machine m;
+        unsigned choices = code;
+        Time now = 1;
+        for (Time seq = 1; seq <= 6; ++seq, choices /= 7) {
+            Event events[] = {hb(seq, now), decision(seq, now), decision(seq, now, false),
+                              review(seq, now), {Kind::Invalid, 0}, {Kind::Tick, 0}, hb(1, 1)};
+            const auto &e = events[choices % 7];
+            auto before = m.state;
+            if (e.kind == Kind::Tick) now += 100;
+            m.step(now, e);
+            if (m.state == State::Normal) {
+                ASSERT_GT(m.decision, now);
+                ASSERT_GT(m.heartbeat, now);
+                ASSERT_GT(m.reviewed, m.barrier);
+                if (before != State::Normal) ASSERT_EQ(e.kind, Kind::Review);
+            }
+            ++now;
+        }
+    }
 }
 TEST(Safety, Attribution) {
     std::array<std::uint8_t, max_packet + 1> data{};

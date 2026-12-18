@@ -142,6 +142,17 @@ class Faults(unittest.TestCase):
         self.proc.wait(5)
         self.assertTrue(all(r["state"] == "OFFLINE" for r in snapshot(self.port)))
 
+    def test_FI_015_pre_fault_response(self):
+        delayed = micros()
+        self.held(self.a.send(DECISION, b"{}"))
+        self.a.send(HEARTBEAT)
+        stale = self.a.send(DECISION, FIXTURE, sent=delayed)
+        self.assertEqual(stale["result"], "PRE_FAULT")
+        self.held(stale, "INVALID_DECISION")
+        self.assertEqual(self.a.send(REVIEW)["result"], "REVIEW_DENIED")
+        self.a.send(DECISION, FIXTURE)
+        self.assertEqual(self.a.send(REVIEW)["state"], "NORMAL")
+
 
 def main():
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(Faults)

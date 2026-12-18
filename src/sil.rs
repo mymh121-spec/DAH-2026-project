@@ -1,5 +1,5 @@
 //! Narrow in-process SIL gate. Never returns commands or accepts a model policy override.
-use crate::{decide_action, parse_situation, FinalAction, PlatformMode};
+use crate::{parse_situation, resolve_validated, FinalAction, PlatformMode};
 
 const PLATFORMS: [PlatformMode; 5] = [
     PlatformMode::UavLowValue,
@@ -19,11 +19,7 @@ fn evaluate(platform: u8, data: &[u8]) -> Option<bool> {
         && input.threat.severity == "LOW"
         && input.threat.detected_effects.is_empty()
         && input.response.action_code == "CONTINUE";
-    Some(
-        nominal
-            && decide_action(platform, &input).ok()?.final_action
-                == FinalAction::ContinueNominalOperation,
-    )
+    Some(nominal && resolve_validated(platform, &input) == FinalAction::ContinueNominalOperation)
 }
 
 /// 0 invalid, 1 held, 2 nominal simulation. No ownership crosses the FFI.

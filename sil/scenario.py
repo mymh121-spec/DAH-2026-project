@@ -84,12 +84,19 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--observation", type=Path)
     mode.add_argument("--review", action="store_true")
+    mode.add_argument("--recover-fixture", action="store_true",
+                      help="submit fresh synthetic evidence and explicitly review a held slot")
     args = parser.parse_args()
     if args.seconds <= 0:
         parser.error("positive duration required")
-    if args.review or args.observation:
+    if args.review or args.observation or args.recover_fixture:
         client = Client(args.port, args.slot, args.tcp)
-        response = (client.send(REVIEW) if args.review else observe(client, args.observation))
+        if args.recover_fixture:
+            if status(args.port, args.slot)["state"] != "SAFE_FALLBACK":
+                parser.error("recovery requires SAFE_FALLBACK")
+            response = client.start_fixture()
+        else:
+            response = client.send(REVIEW) if args.review else observe(client, args.observation)
         print(json.dumps(response))
         if response["result"] != "OK":
             raise SystemExit(1)
