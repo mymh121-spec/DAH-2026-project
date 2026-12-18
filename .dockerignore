@@ -4,4 +4,6 @@ runtime
 .git
 **/__pycache__
 *.gguf
+build*
+states
 

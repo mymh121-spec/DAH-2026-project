@@ -1,0 +1,47 @@
+name: SIL
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      soak_seconds:
+        type: number
+        default: 3600
+        description: Soak duration in seconds (1-14400)
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update -qq && sudo apt-get install -y libgtest-dev cppcheck clang-tidy
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j 2
+      - run: ctest --test-dir build --output-on-failure
+      - run: cppcheck --std=c++17 --enable=warning,performance,portability --error-exitcode=1 --suppress=missingIncludeSystem daemon/main.cpp daemon/trace.cpp daemon/wire.cpp
+      - run: clang-tidy -p build --warnings-as-errors='*' daemon/main.cpp daemon/trace.cpp daemon/wire.cpp
+  sanitizer:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        san: ['address,undefined', thread]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update -qq && sudo apt-get install -y libgtest-dev
+      - run: cmake -S . -B build -DSANITIZER=${{ matrix.san }} -DCMAKE_CXX_COMPILER=clang++ && cmake --build build -j 2
+      - run: ctest --test-dir build --output-on-failure
+        env:
+          UBSAN_OPTIONS: halt_on_error=1
+  arm64:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+      - run: sudo apt-get update -qq && sudo apt-get install -y g++-aarch64-linux-gnu qemu-user
+      - run: cmake -S . -B build-arm -DBUILD_TESTING=OFF -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 -DRUST_TARGET=aarch64-unknown-linux-gnu && cmake --build build-arm -j 2
