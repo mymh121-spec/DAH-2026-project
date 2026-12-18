@@ -1,0 +1,23 @@
+services:
+  daemon:
+    build:
+      context: .
+      dockerfile: Dockerfile.sil
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from sil.client import status; status(9200)"]
+      interval: 1s
+      timeout: 2s
+      retries: 10
+  peers:
+    build:
+      context: .
+      dockerfile: Dockerfile.sil
+    network_mode: service:daemon
+    depends_on:
+      daemon:
+        condition: service_healthy
+    cap_drop: [ALL]
+    command: ["python", "-m", "sil.scenario", "--seconds", "3"]

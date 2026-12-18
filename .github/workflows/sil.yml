@@ -20,8 +20,19 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y libgtest-dev cppcheck clang-tidy
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j 2
       - run: ctest --test-dir build --output-on-failure
+      - run: python3 -m sil.faults
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fault-report
+          path: runtime/faults.html
       - run: cppcheck --std=c++17 --enable=warning,performance,portability --error-exitcode=1 --suppress=missingIncludeSystem daemon/main.cpp daemon/trace.cpp daemon/wire.cpp
       - run: clang-tidy -p build --warnings-as-errors='*' daemon/main.cpp daemon/trace.cpp daemon/wire.cpp
+      - name: Isolated Linux network and SocketCAN
+        run: |
+          sudo modprobe vcan || (sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe vcan)
+          sudo modprobe sch_netem
+          sudo bash sil/kernel_tests.sh
   sanitizer:
     runs-on: ubuntu-24.04
     strategy:
@@ -45,3 +56,13 @@ jobs:
           targets: aarch64-unknown-linux-gnu
       - run: sudo apt-get update -qq && sudo apt-get install -y g++-aarch64-linux-gnu qemu-user
       - run: cmake -S . -B build-arm -DBUILD_TESTING=OFF -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 -DRUST_TARGET=aarch64-unknown-linux-gnu && cmake --build build-arm -j 2
+      - run: python3 -m unittest -v sil.faults.Faults.test_FI_008_isolation sil.faults.Faults.test_FI_011_replay
+        env:
+          DAHD: qemu-aarch64 -L /usr/aarch64-linux-gnu build-arm/dahd
+  compose:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --exit-code-from peers
+      - if: always()
+        run: docker compose down
