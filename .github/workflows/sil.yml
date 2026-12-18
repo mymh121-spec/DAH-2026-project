@@ -21,11 +21,16 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j 2
       - run: ctest --test-dir build --output-on-failure
       - run: python3 -m sil.faults
+      - run: python3 -m sil.benchmark
+      - run: python3 -m sil.benchmark --soak --seconds 15
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: fault-report
-          path: runtime/faults.html
+          name: sil-report
+          path: |
+            runtime/faults.html
+            runtime/benchmark.json
+            runtime/soak.json
       - run: cppcheck --std=c++17 --enable=warning,performance,portability --error-exitcode=1 --suppress=missingIncludeSystem daemon/main.cpp daemon/trace.cpp daemon/wire.cpp
       - run: clang-tidy -p build --warnings-as-errors='*' daemon/main.cpp daemon/trace.cpp daemon/wire.cpp
       - name: Isolated Linux network and SocketCAN
@@ -47,6 +52,9 @@ jobs:
       - run: ctest --test-dir build --output-on-failure
         env:
           UBSAN_OPTIONS: halt_on_error=1
+      - run: python3 -m unittest sil.faults.Faults.test_FI_011_replay sil.faults.Faults.test_FI_002_corruption_and_bad_fields
+        env:
+          UBSAN_OPTIONS: halt_on_error=1
   arm64:
     runs-on: ubuntu-24.04
     steps:
@@ -66,3 +74,27 @@ jobs:
       - run: docker compose up --build --exit-code-from peers
       - if: always()
         run: docker compose down
+  formal:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check safety invariants and recovery transitions
+        working-directory: formal
+        run: |
+          curl -fsSL --retry 3 https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar -o tla2tools.jar
+          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  tla2tools.jar" | sha256sum -c -
+          java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -workers 1 Safety.tla
+  soak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 260
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cmake -S . -B build -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release && cmake --build build -j 2
+      - run: python3 -m sil.benchmark --soak --seconds "$DURATION"
+        env:
+          DURATION: ${{ github.event_name == 'workflow_dispatch' && inputs.soak_seconds || 120 }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: long-soak
+          path: runtime/soak.json

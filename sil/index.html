@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DAH · SIL 상태 모니터</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1120px;padding:4vw;background:#f2f5f5;color:#152c36;font:15px/1.6 system-ui,sans-serif}
+header{border-top:4px solid #143f4b;padding-top:18px}small{font:bold 12px monospace;letter-spacing:.1em;color:#286568}h1{font-size:clamp(25px,4vw,38px);letter-spacing:-.045em;margin:8px 0}p,footer{color:#526970}
+section{background:white;overflow:auto;border-radius:8px;padding:12px 20px}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{text-align:left;padding:15px 10px;border-bottom:1px solid #e4ebed}
+th{font-size:13px;color:#49656e}td{font:14px monospace}b{display:inline-block;background:#edf1f2;padding:5px 9px;border-radius:4px}
+.NORMAL{color:#006348;background:#ddf6ea}.SAFE_FALLBACK,.OFFLINE{color:#9c3314;background:#ffe9df}.READY{color:#1757ac;background:#e5f0ff}
+li{font:14px/2 monospace}h2{font-size:19px;margin:26px 0 8px}footer{font-size:13px;margin-top:24px}
+</style>
+<header><small>DAH / SOFTWARE IN THE LOOP</small><h1>가상 플랫폼 상태</h1>
+<p id="clock" role="status">연결 중…</p></header>
+<section><table><thead><tr><th>플랫폼</th><th>현재 상태</th><th>전이 원인</th><th>순번</th><th>만료 횟수</th><th>최근 감지 지연</th></tr></thead><tbody></tbody></table></section>
+<h2>최근 상태 변화</h2><section><ol id="log"></ol></section>
+<footer>읽기 전용 · 하드웨어 출력 비활성 · 500 ms 간격의 관측값입니다. 전체 기록은 데몬의 재생 파일에서 확인하세요.</footer>
+<script>
+const find=s=>document.querySelector(s), last=new Map(), log=find('#log');
+async function refresh(){
+  try{
+    const rows=await (await fetch('/status',{signal:AbortSignal.timeout(1200)})).json();
+    const now=new Date().toLocaleTimeString('ko-KR');
+    find('tbody').replaceChildren();
+    for(const r of rows){
+      const row=find('tbody').insertRow(), badge=document.createElement('b');
+      badge.className=r.state; badge.textContent=r.state;
+      row.insertCell().textContent=r.platform; row.insertCell().append(badge);
+      for(const v of [r.reason,r.seq,r.expiries,r.expiries?r.late_us+' µs':null])row.insertCell().textContent=v??'—';
+      if(last.get(r.platform)!==r.state){
+        const li=document.createElement('li');li.textContent=[now,r.platform,last.get(r.platform)??'·','→',r.state].join('  ');
+        log.prepend(li);if(log.children.length>16)log.lastChild.remove();last.set(r.platform,r.state);
+      }
+    }
+    find('#clock').textContent=now+' 관측 · 정상 '+rows.filter(r=>r.state==='NORMAL').length+' / 5'+(rows.some(r=>r.trace_lost)?' · 기록 누락':'');
+  }catch{find('tbody').replaceChildren();find('#clock').textContent='모니터 연결 끊김'}
+  setTimeout(refresh,500);
+}
+refresh();
+</script></html>

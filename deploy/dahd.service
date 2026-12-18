@@ -1,0 +1,22 @@
+[Unit]
+Description=DAH loopback SIL monitor
+StartLimitIntervalSec=30s
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/dahd 9200
+Restart=on-failure
+RestartSec=2s
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET
+MemoryMax=128M
+TasksMax=8
+
+[Install]
+WantedBy=multi-user.target

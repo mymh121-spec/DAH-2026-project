@@ -134,6 +134,14 @@ class Faults(unittest.TestCase):
                        FIXTURE.replace(b'["CONTINUE"]', b"[]")):
             self.held(self.a.send(DECISION, unsafe), "POLICY_HOLD")
 
+    def test_FI_014_monitor_offline(self):
+        from .monitor import snapshot
+        rows = snapshot(self.port)
+        self.assertEqual([r["state"] for r in rows], ["NORMAL"] + ["INIT"] * 4)
+        self.proc.kill()
+        self.proc.wait(5)
+        self.assertTrue(all(r["state"] == "OFFLINE" for r in snapshot(self.port)))
+
 
 def main():
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(Faults)
